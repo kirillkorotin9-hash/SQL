@@ -284,3 +284,126 @@ WHERE purchase_currency = p_currency);
 END//
 DELIMITER ;
 SELECT GetAvgVendorRating('RUB') AS 'Средний рейтинг';
+
+
+
+
+
+--перед триггерами--
+ALTER TABLE `business_partners` ADD COLUMN IF NOT EXISTS `total_roles` INT DEFAULT 0;
+
+
+
+--триггер 1-- 
+DROP TRIGGER IF EXISTS `trg_after_insert_role`;
+DELIMITER //
+CREATE TRIGGER `trg_after_insert_role`
+AFTER INSERT ON `partner_roles`
+FOR EACH ROW
+BEGIN
+UPDATE `business_partners` 
+SET `total_roles` = `total_roles` + 1 
+WHERE `id_partner` = NEW.id_partner;
+INSERT INTO `change_log` (`id_partner`, `change_date`, `change_type`, `initiator`, `description`)
+VALUES (NEW.id_partner, NOW(), 'Роль добавлена', 'TRIGGER_SYSTEM', CONCAT('Автоматически добавлена роль: ', NEW.id_role_type));
+END;
+//
+DELIMITER ;
+SELECT '--- ДО ДОБАВЛЕНИЯ ---' AS 'Статус';
+SELECT id_partner, partner_name, total_roles AS 'Кол-во ролей' 
+FROM business_partners WHERE id_partner = 1000000010;
+INSERT INTO partner_roles (id_partner, id_role_type, valid_from) 
+VALUES (1000000010, 'CUS', '2026-12-04');
+SELECT '--- ПОСЛЕ ДОБАВЛЕНИЯ ---' AS 'Статус';
+SELECT id_partner, partner_name, total_roles AS 'Кол-во ролей' 
+FROM business_partners WHERE id_partner = 1000000010;
+SELECT '--- ЗАПИСЬ В ЖУРНАЛЕ ---' AS 'Статус';
+SELECT change_date AS 'Дата', change_type AS 'Тип', initiator AS 'Кто', description AS 'Что' 
+FROM change_log WHERE id_partner = 1000000010 AND initiator = 'TRIGGER_SYSTEM' ORDER BY id_log DESC LIMIT 1;
+
+
+
+
+--триггер 2-- 
+DROP TRIGGER IF EXISTS `trg_after_delete_role`;
+DELIMITER //
+CREATE TRIGGER `trg_after_delete_role`
+AFTER DELETE ON `partner_roles`
+FOR EACH ROW
+BEGIN
+UPDATE `business_partners` 
+SET `total_roles` = IF(`total_roles` > 0, `total_roles` - 1, 0) 
+WHERE `id_partner` = OLD.id_partner;
+INSERT INTO `change_log` (`id_partner`, `change_date`, `change_type`, `initiator`, `description`)
+VALUES (OLD.id_partner, NOW(), 'Роль удалена', 'TRIGGER_SYSTEM', CONCAT('Автоматически удалена роль: ', OLD.id_role_type));
+END;
+//
+DELIMITER ;
+SELECT '--- ДО УДАЛЕНИЯ ---' AS 'Статус';
+SELECT id_partner, partner_name, total_roles AS 'Кол-во ролей' 
+FROM business_partners WHERE id_partner = 1000000010;
+DELETE FROM partner_roles WHERE id_partner = 1000000010 AND id_role_type = 'CUS';
+SELECT '--- ПОСЛЕ УДАЛЕНИЯ ---' AS 'Статус';
+SELECT id_partner, partner_name, total_roles AS 'Кол-во ролей' 
+FROM business_partners WHERE id_partner = 1000000010;
+SELECT '--- ЗАПИСЬ В ЖУРНАЛЕ ---' AS 'Статус';
+SELECT change_date AS 'Дата', change_type AS 'Тип', initiator AS 'Кто', description AS 'Что' 
+FROM change_log WHERE id_partner = 1000000010 AND initiator = 'TRIGGER_SYSTEM' ORDER BY id_log DESC LIMIT 1;
+
+
+
+
+--курсор 1--
+CREATE TABLE IF NOT EXISTS `backup_partners` (`id_partner` INT, `partner_name` VARCHAR(255));
+DROP PROCEDURE IF EXISTS `make_backup`;
+DELIMITER //
+CREATE PROCEDURE `make_backup`()
+BEGIN
+DECLARE v_id INT;
+DECLARE v_name VARCHAR(255);
+DECLARE finish INT DEFAULT 0;
+DECLARE my_cursor CURSOR FOR SELECT id_partner, partner_name FROM business_partners;
+DECLARE CONTINUE HANDLER FOR NOT FOUND SET finish = 1;
+OPEN my_cursor;
+my_loop: LOOP
+FETCH my_cursor INTO v_id, v_name;
+IF finish = 1 THEN
+LEAVE my_loop;
+END IF;
+INSERT INTO backup_partners (id_partner, partner_name) VALUES (v_id, v_name);
+END LOOP;
+CLOSE my_cursor;
+END;
+//
+DELIMITER ;
+CALL make_backup();
+SELECT * FROM backup_partners;
+
+
+
+--курсор 2--
+DROP PROCEDURE IF EXISTS `check_ooo`;
+DELIMITER //
+CREATE PROCEDURE `check_ooo`()
+BEGIN
+DECLARE v_id INT;
+DECLARE v_name VARCHAR(255);
+DECLARE finish INT DEFAULT 0;
+DECLARE my_cursor CURSOR FOR SELECT id_partner, partner_name FROM business_partners;
+DECLARE CONTINUE HANDLER FOR NOT FOUND SET finish = 1;
+OPEN my_cursor;
+my_loop: LOOP
+FETCH my_cursor INTO v_id, v_name;
+IF finish = 1 THEN
+LEAVE my_loop;
+END IF;
+IF v_name LIKE '%ООО%' THEN
+UPDATE business_partners SET is_active = 0 WHERE id_partner = v_id;
+END IF;
+END LOOP;
+CLOSE my_cursor;
+END;
+//
+DELIMITER ;
+CALL check_ooo();
+SELECT partner_name, is_active FROM business_partners WHERE partner_name LIKE '%ООО%';
