@@ -10,11 +10,32 @@ CREATE TABLE `raw_supplier_prices` (
 );
 
 
---  загрузка из файла -- 
-LOAD DATA LOCAL INFILE 'supplier_data.csv'
+--загрузка данных--
+LOAD DATA LOCAL INFILE 'C:/Users/sb17ws12/Desktop/supplier_data.csv'
 INTO TABLE raw_supplier_prices
 CHARACTER SET utf8mb4
 FIELDS TERMINATED BY ';' 
 LINES TERMINATED BY '\r\n' 
 IGNORE 1 ROWS
 (supplier_name, load_date, price_str, rating_str);
+
+
+--ищем пропуски--
+SELECT id, supplier_name, price_str, rating_str
+FROM raw_supplier_prices
+WHERE price_str IS NULL OR price_str = '' 
+OR rating_str IS NULL OR rating_str = '';
+
+
+--замена пропусков на текст--
+SELECT 
+    supplier_name AS 'Поставщик',
+    COALESCE(NULLIF(price_str, ''), 'Нет данных') AS 'Цена',
+    COALESCE(NULLIF(rating_str, ''), '0.0') AS 'Рейтинг'
+FROM raw_supplier_prices;
+
+
+
+
+
+
