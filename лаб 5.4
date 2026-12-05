@@ -1,6 +1,5 @@
 -- создание таблицы--
 DROP TABLE IF EXISTS `raw_supplier_prices`;
-
 CREATE TABLE `raw_supplier_prices` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
     `supplier_name` VARCHAR(100),
@@ -34,6 +33,24 @@ SELECT
     COALESCE(NULLIF(rating_str, ''), '0.0') AS 'Рейтинг'
 FROM raw_supplier_prices;
 
+
+--ищем дубликаты--
+SELECT 
+    supplier_name AS 'Поставщик', 
+    load_date AS 'Дата', 
+    COUNT(*) AS 'Сколько раз повторяется'
+FROM raw_supplier_prices
+GROUP BY supplier_name, load_date
+HAVING COUNT(*) > 1;
+
+
+--удаляем дубликаты--
+DELETE FROM raw_supplier_prices
+WHERE id NOT IN (
+    SELECT MIN(id)
+    FROM raw_supplier_prices
+    GROUP BY supplier_name, load_date
+);
 
 
 
