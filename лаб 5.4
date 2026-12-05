@@ -36,9 +36,9 @@ FROM raw_supplier_prices;
 
 --ищем дубликаты--
 SELECT 
-    supplier_name AS 'Поставщик', 
-    load_date AS 'Дата', 
-    COUNT(*) AS 'Сколько раз повторяется'
+supplier_name AS 'Поставщик', 
+load_date AS 'Дата', 
+COUNT(*) AS 'Сколько раз повторяется'
 FROM raw_supplier_prices
 GROUP BY supplier_name, load_date
 HAVING COUNT(*) > 1;
@@ -47,12 +47,65 @@ HAVING COUNT(*) > 1;
 --удаляем дубликаты--
 DELETE FROM raw_supplier_prices
 WHERE id NOT IN (
-    SELECT MIN(id)
-    FROM raw_supplier_prices
-    GROUP BY supplier_name, load_date
-);
+SELECT MIN(id)
+FROM raw_supplier_prices
+GROUP BY supplier_name, load_date);
 
 
+-- Ищем выбросы--
+SELECT 
+id, 
+supplier_name AS 'Поставщик', 
+price_str AS 'Цена'
+FROM raw_supplier_prices
+WHERE price_str < 0 OR price_str > 100000;
+
+
+
+--описательная статистика--
+SELECT 
+AVG(price_str) AS 'Среднее значение',
+STDDEV(price_str) AS 'Стандартное отклонение',
+MIN(price_str) AS 'Минимум',
+MAX(price_str) AS 'Максимум'
+FROM raw_supplier_prices
+WHERE price_str > 0; -- Берем только нормальные цены
+
+
+SELECT 
+price_str AS 'Мода (частая цена)', 
+COUNT(*) AS 'Сколько раз встретилась'
+FROM raw_supplier_prices
+GROUP BY price_str
+ORDER BY COUNT(*) DESC
+LIMIT 1;
+
+
+WITH Quartiles AS (
+SELECT 
+price_str, 
+NTILE(4) OVER (ORDER BY price_str) AS quartile_num
+FROM raw_supplier_prices
+WHERE price_str > 0
+)
+SELECT 
+MAX(CASE WHEN quartile_num = 1 THEN price_str END) AS 'Q1',
+MAX(CASE WHEN quartile_num = 2 THEN price_str END) AS 'Медиана',
+MAX(CASE WHEN quartile_num = 3 THEN price_str END) AS 'Q3'
+FROM Quartiles;
+
+
+--ранжирование--
+ SELECT 
+    supplier_name AS 'Поставщик',
+    price_str AS 'Цена',
+    DENSE_RANK() OVER (ORDER BY price_str DESC) AS 'Место по цене'
+FROM 
+    raw_supplier_prices
+WHERE 
+    price_str > 0 -- Исключаем выбросы для чистоты эксперимента
+ORDER BY 
+    price_str DESC;
 
 
 
